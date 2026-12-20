@@ -99,3 +99,4 @@ Export/**
 
 #ignore linux libs
 Source/ThirdParty/UnrealJoltLibrary/lib-*/**
+Source/ThirdParty/UnrealJoltLibrary/lib/**
