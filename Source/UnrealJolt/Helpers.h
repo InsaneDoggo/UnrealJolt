@@ -4,15 +4,36 @@
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "JoltMain.h"
 
-/* Jolt scale is 1=1m, UE is 1=1cm So x100
- Also keep in mind that Jolt uses Y axis as the "UP" while UE uses Z.
-*/
+/*
+ * Coordinate systems:
+ *
+ * Unreal (left-handed, Z-up):
+ *   +X = Forward
+ *   +Y = Right
+ *   +Z = Up
+ *
+ * Jolt (right-handed, Y-up):
+ *   +X = Left
+ *   +Y = Up
+ *   +Z = Forward
+ *
+ * Coordinate mapping:
+ *
+ *   UE -> Jolt: (-UE.Y, UE.Z, UE.X)
+ *   Jolt -> UE: (Jolt.Z, -Jolt.X, Jolt.Y)
+ *
+ * This transformation includes a reflection (determinant = -1).
+ *
+ * Scale:
+ *   Jolt = meters
+ *   UE   = centimeters
+ */
 
-// float  for Vec3 (jolt float)
+// Float for Vec3 (Jolt float)
 #define JOLT_TO_WORLD_SCALE 100.f
 #define WORLD_TO_JOLT_SCALE 0.01f
 
-// double for RVec3 (jolt double)
+// Double for RVec3 (Jolt double)
 #define JOLT_TO_WORLD_SCALE_D 100.0
 #define WORLD_TO_JOLT_SCALE_D 0.01
 
@@ -41,46 +62,70 @@ public:
 		return FMath::DegreesToRadians(DegreesPerSecond);
 	}
 
-	inline static JPH::Float3 ToJoltFloat3(const FVector3f& fvector3f)
+	// UE -> Jolt vectors
+	inline static JPH::Float3 ToJoltFloat3(const FVector3f& V)
 	{
-		return JPH::Float3(fvector3f.X * WORLD_TO_JOLT_SCALE, fvector3f.Z * WORLD_TO_JOLT_SCALE, fvector3f.Y * WORLD_TO_JOLT_SCALE);
+		return JPH::Float3(-V.Y * WORLD_TO_JOLT_SCALE, V.Z * WORLD_TO_JOLT_SCALE, V.X * WORLD_TO_JOLT_SCALE);
 	}
 
-	inline static JPH::Vec3 ToJoltVec3(const FVector& Sv, const bool& adjustScale = true)
+	inline static JPH::Vec3 ToJoltVec3(const FVector& V, const bool& adjustScale = true)
 	{
+		JPH::Vec3 Result(-static_cast<float>(V.Y), static_cast<float>(V.Z), static_cast<float>(V.X));
+
 		if (adjustScale)
-			return JPH::Vec3(static_cast<float>(Sv.X), static_cast<float>(Sv.Z), static_cast<float>(Sv.Y)) * WORLD_TO_JOLT_SCALE;
+		{
+			Result *= WORLD_TO_JOLT_SCALE;
+		}
 
-		return JPH::Vec3(static_cast<float>(Sv.X), static_cast<float>(Sv.Z), static_cast<float>(Sv.Y));
+		return Result;
 	}
 
-	inline static FVector ToUESize(const JPH::Vec3& Sv, const bool& adjustScale = true)
+	// Jolt -> UE vectors
+	inline static FVector ToUESize(const JPH::Vec3& V, const bool& adjustScale = true)
 	{
-		// Vec3 is float-based — use float scale constant to match
-		if (adjustScale)
-			return FVector(Sv.GetX(), Sv.GetZ(), Sv.GetY()) * JOLT_TO_WORLD_SCALE;
+		FVector Result(V.GetZ(), -V.GetX(), V.GetY());
 
-		return FVector(Sv.GetX(), Sv.GetZ(), Sv.GetY());
+		if (adjustScale)
+		{
+			Result *= JOLT_TO_WORLD_SCALE;
+		}
+
+		return Result;
 	}
 
+	// Positions, double precision
 	inline static FVector ToUEPos(const JPH::RVec3& V, const FVector& WorldOrigin = FVector(0))
 	{
-		return FVector(V.GetX(), V.GetZ(), V.GetY()) * JOLT_TO_WORLD_SCALE_D + WorldOrigin;
+		return FVector(V.GetZ(), -V.GetX(), V.GetY()) * JOLT_TO_WORLD_SCALE_D + WorldOrigin;
 	}
 
 	inline static JPH::RVec3 ToJoltPos(const FVector& V, const FVector& WorldOrigin = FVector(0))
 	{
-		return JPH::RVec3(V.X - WorldOrigin.X, V.Z - WorldOrigin.Z, V.Y - WorldOrigin.Y) * WORLD_TO_JOLT_SCALE_D;
+		return JPH::RVec3(-(V.Y - WorldOrigin.Y), (V.Z - WorldOrigin.Z), (V.X - WorldOrigin.X)) * WORLD_TO_JOLT_SCALE_D;
 	}
+
+	/*
+	 * Quaternion conversion.
+	 *
+	 * Quaternion XYZ represents an axial vector.
+	 * Because the coordinate transformation includes a reflection,
+	 * axial vectors use an additional determinant sign.
+	 *
+	 * Jolt -> UE:
+	 *   (-Q.Z, Q.X, -Q.Y, Q.W)
+	 *
+	 * UE -> Jolt:
+	 *   (Q.Y, -Q.Z, -Q.X, Q.W)
+	 */
 
 	inline static FQuat ToUERot(const JPH::Quat& Q)
 	{
-		return FQuat(-Q.GetX(), -Q.GetZ(), -Q.GetY(), Q.GetW());
+		return FQuat(-Q.GetZ(), Q.GetX(), -Q.GetY(), Q.GetW());
 	}
 
 	inline static JPH::Quat ToJoltRot(const FQuat& Q)
 	{
-		return JPH::Quat(static_cast<float>(-Q.X), static_cast<float>(-Q.Z), static_cast<float>(-Q.Y), static_cast<float>(Q.W));
+		return JPH::Quat(static_cast<float>(Q.Y), -static_cast<float>(Q.Z), -static_cast<float>(Q.X), static_cast<float>(Q.W));
 	}
 
 	inline static JPH::Quat ToJoltRot(const FRotator& r)

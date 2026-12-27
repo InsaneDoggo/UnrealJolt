@@ -86,6 +86,12 @@ Plugin that brings [Jolt Physics](https://github.com/jrouwe/JoltPhysics) into un
 - A `JoltData` directory is always generated during cooking and **must be included when packaging your project**.
 ---
 
+## Coordinate System
+
+Plugin handles conversion for you. For impl details check `Source/UnrealJolt/Helpers.h`
+
+![CoordinateSystems](Resources/Diagrams/CoordinateSystems.jpg)
+
 ## Collision Layers
 
 Configured under **Project Settings → Plugins → Jolt → Layers**.

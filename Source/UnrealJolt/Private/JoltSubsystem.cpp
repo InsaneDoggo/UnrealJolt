@@ -35,6 +35,7 @@
 #include "Chaos/ImplicitFwd.h"
 #include "Kismet/GameplayStatics.h"
 #include "Templates/Casts.h"
+#include "Tests/JoltCoordinateTests.h"
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
 #if WITH_EDITOR
@@ -98,6 +99,8 @@ void UJoltSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	StaticBodyIDX = JoltSettings->StaticBodyIDStart;
 	DynamicBodyIDX = JoltSettings->DynamicBodyIDStart;
 	InitPhysicsSystem(JoltSettings->MaxBodies, JoltSettings->NumBodyMutexes, JoltSettings->MaxBodyPairs, JoltSettings->MaxContactConstraints);
+	
+	// JoltCoordinateTests::RunAll();
 }
 
 void UJoltSubsystem::Deinitialize()
