@@ -1,82 +1,78 @@
-// Jolt Physics Library (https://github.com/jrouwe/JoltPhysics)
-// SPDX-FileCopyrightText: 2021 Jorrit Rouwe
-// SPDX-License-Identifier: MIT
-
 #pragma once
-
-#include <Tests/Vehicle/VehicleTest.h>
+// Jolt headers START
+// PACKING needed to fix memory alignment issues
+PRAGMA_PUSH_PLATFORM_DEFAULT_PACKING
+#include <Jolt/Jolt.h>
 #include <Jolt/Physics/Vehicle/VehicleConstraint.h>
+PRAGMA_POP_PLATFORM_DEFAULT_PACKING
+// Jolt headers END
+#include "IBaseJoltVehicle.h"
 
-class VehicleConstraintTest : public VehicleTest
+class UJoltSubsystem;
+
+namespace JPH
+{	
+	class BodyInterface;
+}
+
+class UNREALJOLT_API BaseJoltVehicle : public IBaseJoltVehicle
 {
 public:
-	JPH_DECLARE_RTTI_VIRTUAL(JPH_NO_EXPORT, VehicleConstraintTest)
-
-	// Description of the test
-	virtual const char *		GetDescription() const override
+	virtual ~BaseJoltVehicle() override
 	{
-		return	"Shows how a car could be made with a vehicle constraint.\n"
-				"Use the arrow keys to drive. Z for hand brake.";
 	}
 
-	// Destructor
-	virtual						~VehicleConstraintTest() override;
+	virtual void Initialize(USceneComponent* InRootComponent, IVehicleInputProvider* InVehicleInputProvider) override;
+	virtual void Deinitialize() override;
 
-	// See: Test
-	virtual void				Initialize() override;
-	virtual void				ProcessInput(const ProcessInputParams &inParams) override;
-	virtual void				PrePhysicsUpdate(const PreUpdateParams &inParams) override;
-	virtual void				SaveInputState(StateRecorder &inStream) const override;
-	virtual void				RestoreInputState(StateRecorder &inStream) override;
+	// TODO: Expose as configurable parameters
+	static inline float sInitialRollAngle = 0;
+	static inline float sMaxRollAngle = JPH::DegreesToRadians(60.0f);
+	static inline float sMaxSteeringAngle = JPH::DegreesToRadians(30.0f);
+	static inline int sCollisionMode = 2;
+	static inline bool sFourWheelDrive = false;
+	static inline bool sAntiRollbar = true;
+	static inline bool sLimitedSlipDifferentials = true;
+	static inline bool sOverrideGravity = false; ///< If true, gravity is overridden to always oppose the ground normal
+	static inline float sMaxEngineTorque = 500.0f;
+	static inline float sClutchStrength = 10.0f;
+	static inline float sFrontCasterAngle = 0.0f;
+	static inline float sFrontKingPinAngle = 0.0f;
+	static inline float sFrontCamber = 0.0f;
+	static inline float sFrontToe = 0.0f;
+	static inline float sFrontSuspensionForwardAngle = 0.0f;
+	static inline float sFrontSuspensionSidewaysAngle = 0.0f;
+	static inline float sFrontSuspensionMinLength = 0.3f;
+	static inline float sFrontSuspensionMaxLength = 0.5f;
+	static inline float sFrontSuspensionFrequency = 1.5f;
+	static inline float sFrontSuspensionDamping = 0.5f;
+	static inline float sRearSuspensionForwardAngle = 0.0f;
+	static inline float sRearSuspensionSidewaysAngle = 0.0f;
+	static inline float sRearCasterAngle = 0.0f;
+	static inline float sRearKingPinAngle = 0.0f;
+	static inline float sRearCamber = 0.0f;
+	static inline float sRearToe = 0.0f;
+	static inline float sRearSuspensionMinLength = 0.3f;
+	static inline float sRearSuspensionMaxLength = 0.5f;
+	static inline float sRearSuspensionFrequency = 1.5f;
+	static inline float sRearSuspensionDamping = 0.5f;
 
-	virtual void				GetInitialCamera(CameraState &ioState) const override;
-	virtual RMat44				GetCameraPivot(float inCameraHeading, float inCameraPitch) const override { return mCameraPivot; }
+	// TODO: Save ID only?
+	JPH::Body* mCarBody;
+	JPH::Ref<JPH::VehicleConstraint> mVehicleConstraint;
+	JPH::Ref<JPH::VehicleCollisionTester> mTesters[3];
+	
+	JPH::PhysicsSystem* mPhysicsSystem = nullptr;
+	JPH::BodyInterface* mBodyInterface = nullptr;
+	// JPH::DebugRenderer *	mDebugRenderer = nullptr;
 
-	virtual void				CreateSettingsMenu(DebugUI *inUI, UIElement *inSubMenu) override;
+	void OnPostInterpolation(float DeltaTime);
+	void OnPrePhysics(float FixedTickDeltaTime);
 
-private:
-	void						UpdateCameraPivot();
+	TDelegate<void(float)> mPrePhysicsCallback;
+	TDelegate<void(float)> mPostInterpolationCallback;
 
-	static inline float			sInitialRollAngle = 0;
-	static inline float			sMaxRollAngle = DegreesToRadians(60.0f);
-	static inline float			sMaxSteeringAngle = DegreesToRadians(30.0f);
-	static inline int			sCollisionMode = 2;
-	static inline bool			sFourWheelDrive = false;
-	static inline bool			sAntiRollbar = true;
-	static inline bool			sLimitedSlipDifferentials = true;
-	static inline bool			sOverrideGravity = false;					///< If true, gravity is overridden to always oppose the ground normal
-	static inline float			sMaxEngineTorque = 500.0f;
-	static inline float			sClutchStrength = 10.0f;
-	static inline float			sFrontCasterAngle = 0.0f;
-	static inline float			sFrontKingPinAngle = 0.0f;
-	static inline float			sFrontCamber = 0.0f;
-	static inline float			sFrontToe = 0.0f;
-	static inline float			sFrontSuspensionForwardAngle = 0.0f;
-	static inline float			sFrontSuspensionSidewaysAngle = 0.0f;
-	static inline float			sFrontSuspensionMinLength = 0.3f;
-	static inline float			sFrontSuspensionMaxLength = 0.5f;
-	static inline float			sFrontSuspensionFrequency = 1.5f;
-	static inline float			sFrontSuspensionDamping = 0.5f;
-	static inline float			sRearSuspensionForwardAngle = 0.0f;
-	static inline float			sRearSuspensionSidewaysAngle = 0.0f;
-	static inline float			sRearCasterAngle = 0.0f;
-	static inline float			sRearKingPinAngle = 0.0f;
-	static inline float			sRearCamber = 0.0f;
-	static inline float			sRearToe = 0.0f;
-	static inline float			sRearSuspensionMinLength = 0.3f;
-	static inline float			sRearSuspensionMaxLength = 0.5f;
-	static inline float			sRearSuspensionFrequency = 1.5f;
-	static inline float			sRearSuspensionDamping = 0.5f;
-
-	Body *						mCarBody;									///< The vehicle
-	Ref<VehicleConstraint>		mVehicleConstraint;							///< The vehicle constraint
-	Ref<VehicleCollisionTester>	mTesters[3];								///< Collision testers for the wheel
-	RMat44						mCameraPivot = RMat44::sIdentity();			///< The camera pivot, recorded before the physics update to align with the drawn world
-
-	// Player input
-	float						mForward = 0.0f;
-	float						mPreviousForward = 1.0f;					///< Keeps track of last car direction so we know when to brake and when to accelerate
-	float						mRight = 0.0f;
-	float						mBrake = 0.0f;
-	float						mHandBrake = 0.0f;
+	UJoltSubsystem* mJoltSubSystem = nullptr;
+	USceneComponent* mRootComponent = nullptr;
+	IVehicleInputProvider* mVehicleInputProvider = nullptr;
 };
