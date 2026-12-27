@@ -1682,47 +1682,76 @@ void UJoltSubsystem::GetAllLandscapeHeights(const ALandscape* landscapeActor)
 
 		const uint32 ComponentSize = landscapeComponent->ComponentSizeQuads + 1;
 
-		FVector scale = landscapeComponent->GetComponentTransform().GetScale3D();
+		FVector UE_LandscapeScale = landscapeComponent->GetComponentTransform().GetScale3D();
 		uint32	arrSize = ComponentSize * ComponentSize;
 		float*	heights = new float[arrSize];
-		for (uint32 y = 0; y < ComponentSize; ++y)
+
+		// Jolt's horizontal plane is ZX
+		for (uint32 JoltZ = 0; JoltZ < ComponentSize; ++JoltZ)
 		{
-			for (uint32 x = 0; x < ComponentSize; ++x)
+			for (uint32 JoltX = 0; JoltX < ComponentSize; ++JoltX)
 			{
-				// (https://dev.epicgames.com/documentation/en-us/unreal-engine/landscape-technical-guide-in-unreal-engine?application_version=5.4)
-				heights[(y * ComponentSize) + x] = JoltHelpers::ToJoltSize(
-					LandscapeDataAccess::GetLocalHeight(DataInterface.GetHeight(x, y)) * scale.Z);
+				// For reverse direction: from End to Start
+				uint32 LastIndex = ComponentSize - 1;
+				
+				// Unreal's horizontal plane is XY
+				const uint32 UE_X = JoltZ;
+				const uint32 UE_Y = LastIndex - JoltX;
+
+				// Docs: https://dev.epicgames.com/documentation/en-us/unreal-engine/landscape-technical-guide-in-unreal-engine?application_version=5.8
+				float UE_ScaledLocalHeight = LandscapeDataAccess::GetLocalHeight(DataInterface.GetHeight(UE_X, UE_Y)) * UE_LandscapeScale.Z;
+				heights[JoltZ * ComponentSize + JoltX] = JoltHelpers::ToJoltSize(UE_ScaledLocalHeight);
 			}
 		}
 
-		JPH::Vec3 joltScale = JoltHelpers::ToJoltVec3(scale);
-		joltScale.SetY(1); // We've already scaled Z(Up is Y in Jolt). Don't need to scale again
-
+		// TODO: move to Helpers.h to prevent leak of WORLD_TO_JOLT_SCALE?
+		JPH::Vec3 Jolt_LandscapeScale(UE_LandscapeScale.Y * WORLD_TO_JOLT_SCALE, 1.0f, UE_LandscapeScale.X * WORLD_TO_JOLT_SCALE);
+		
+		// TODO: remap materialIndices to Jolt
+		// JoltMaterialIndices[JoltZ * ComponentSize + JoltX] = UEMaterialIndices[JoltX * ComponentSize + JoltZ];
 		TArray<uint8>			 materialIndices;
 		JPH::PhysicsMaterialList materialList;
 
 		const bool bHasMaterials = BuildLandscapeMaterialIndices(landscapeComponent, ComponentSize, materialIndices, materialList);
 
-		JPH::Ref<JPH::HeightFieldShapeSettings> heightFieldShapeSettigns = new JPH::HeightFieldShapeSettings(
+		// Unreal and Jolt has different baseline (starting corner).
+		// Unreal 
+		//	- Start: Bottom Left
+		//	- Grow direction: Top Right
+		//	Jolt 
+		//	- Start: Bottom right
+		//	- Grow direction: Top Left
+		//	Both grow towards Top, although horizontal dir is opposite, so we need correction (offset).
+		// We are processing Landscape as a grid of `Components` (small parts)
+		// So we need offset by `one component length` only (not whole landscape)
+		const float ComponentLength = (ComponentSize - 1) * UE_LandscapeScale.Y * WORLD_TO_JOLT_SCALE;
+		JPH::Vec3   HeightFieldOffset(-ComponentLength, 0.0f, 0.0f);
+		
+		JPH::Ref<JPH::HeightFieldShapeSettings> HeightFieldShapeSettings = new JPH::HeightFieldShapeSettings(
 			heights,
-			JPH::Vec3(0, 0, 0),
-			joltScale,
+			HeightFieldOffset,
+			Jolt_LandscapeScale,
 			ComponentSize,
 			bHasMaterials ? materialIndices.GetData() : nullptr,
 			bHasMaterials ? materialList : JPH::PhysicsMaterialList());
-		heightFieldShapeSettigns->AddRef();
-		HeightFieldShapes.Add(heightFieldShapeSettigns);
+		HeightFieldShapeSettings->AddRef();
+		HeightFieldShapes.Add(HeightFieldShapeSettings);
 
-		FTransform finalTransform = landscapeComponent->GetRelativeTransform() * landscapeActor->GetActorTransform();
+		FTransform UE_FinalTransform = landscapeComponent->GetRelativeTransform() * landscapeActor->GetActorTransform();
 
-		const JPH::ObjectLayer landscapeLayer = ResolveObjectLayer(JoltSettings->DefaultStaticLayer);
-		if (landscapeLayer == JPH::cObjectLayerInvalid)
+		const JPH::ObjectLayer LandscapeLayer = ResolveObjectLayer(JoltSettings->DefaultStaticLayer);
+		if (LandscapeLayer == JPH::cObjectLayerInvalid)
 		{
 			delete[] heights;
 			heights = nullptr;
 			continue;
 		}
-		JPH::Body& floor = *BodyInterface->CreateBodyWithoutID(JPH::BodyCreationSettings(heightFieldShapeSettigns, JoltHelpers::ToJoltPos(finalTransform.GetLocation()), JoltHelpers::ToJoltRot(finalTransform.GetRotation()), JPH::EMotionType::Static, landscapeLayer));
+		JPH::Body& floor = *BodyInterface->CreateBodyWithoutID(JPH::BodyCreationSettings(
+			HeightFieldShapeSettings,
+			JoltHelpers::ToJoltPos(UE_FinalTransform.GetLocation()),
+			JoltHelpers::ToJoltRot(UE_FinalTransform.GetRotation()),
+			JPH::EMotionType::Static,
+			LandscapeLayer));
 
 		SavedBodies.Add(&floor);
 		delete[] heights;
