@@ -16,6 +16,17 @@ PRAGMA_POP_PLATFORM_DEFAULT_PACKING
 #include "JoltSubsystem.h"
 #include "Vehicle/VehicleInputProvider.h"
 
+
+#define WHEEL_INDEX_FRONT_RIGHT 0
+#define WHEEL_INDEX_FRONT_LEFT 1
+#define WHEEL_INDEX_REAR_RIGHT 2
+#define WHEEL_INDEX_REAR_LEFT 3
+#define DIFFERENTIAL_INDEX_FRONT 0
+#define DIFFERENTIAL_INDEX_REAR 1
+#define ANTI_ROLL_BAR_INDEX_FRONT 0
+#define ANTI_ROLL_BAR_INDEX_REAR 1
+
+
 void BaseJoltVehicle::Initialize(USceneComponent* InRootComponent, IVehicleInputProvider* InVehicleInputProvider)
 {
 	checkf(InRootComponent, TEXT("InRootComponent is NULL"));
@@ -87,7 +98,7 @@ void BaseJoltVehicle::Initialize(USceneComponent* InRootComponent, IVehicleInput
 
 	// Front Right
 	JPH::WheelSettingsWV* WheelFrontRight = new JPH::WheelSettingsWV;
-	WheelFrontRight->mPosition = JPH::Vec3(HalfVehicleWidth_Meters, -0.9f * HalfVehicleHeight_Meters, HalfVehicleLength_Meters - 2.0f * WheelRadius_Meters);
+	WheelFrontRight->mPosition = JPH::Vec3(-HalfVehicleWidth_Meters, -0.9f * HalfVehicleHeight_Meters, HalfVehicleLength_Meters - 2.0f * WheelRadius_Meters);
 	WheelFrontRight->mSuspensionDirection = front_suspension_dir;
 	WheelFrontRight->mSteeringAxis = front_steering_axis;
 	WheelFrontRight->mWheelUp = front_wheel_up;
@@ -101,7 +112,7 @@ void BaseJoltVehicle::Initialize(USceneComponent* InRootComponent, IVehicleInput
 
 	// Front Left
 	JPH::WheelSettingsWV* WheelFrontLeft = new JPH::WheelSettingsWV;
-	WheelFrontLeft->mPosition = JPH::Vec3(-HalfVehicleWidth_Meters, -0.9f * HalfVehicleHeight_Meters, HalfVehicleLength_Meters - 2.0f * WheelRadius_Meters);
+	WheelFrontLeft->mPosition = JPH::Vec3(HalfVehicleWidth_Meters, -0.9f * HalfVehicleHeight_Meters, HalfVehicleLength_Meters - 2.0f * WheelRadius_Meters);
 	WheelFrontLeft->mSuspensionDirection = flip_x * front_suspension_dir;
 	WheelFrontLeft->mSteeringAxis = flip_x * front_steering_axis;
 	WheelFrontLeft->mWheelUp = flip_x * front_wheel_up;
@@ -115,7 +126,7 @@ void BaseJoltVehicle::Initialize(USceneComponent* InRootComponent, IVehicleInput
 
 	// Rear Right
 	JPH::WheelSettingsWV* WheelRearRight = new JPH::WheelSettingsWV;
-	WheelRearRight->mPosition = JPH::Vec3(HalfVehicleWidth_Meters, -0.9f * HalfVehicleHeight_Meters, -HalfVehicleLength_Meters + 2.0f * WheelRadius_Meters);
+	WheelRearRight->mPosition = JPH::Vec3(-HalfVehicleWidth_Meters, -0.9f * HalfVehicleHeight_Meters, -HalfVehicleLength_Meters + 2.0f * WheelRadius_Meters);
 	WheelRearRight->mSuspensionDirection = rear_suspension_dir;
 	WheelRearRight->mSteeringAxis = rear_steering_axis;
 	WheelRearRight->mWheelUp = rear_wheel_up;
@@ -128,7 +139,7 @@ void BaseJoltVehicle::Initialize(USceneComponent* InRootComponent, IVehicleInput
 
 	// Rear Left
 	JPH::WheelSettingsWV* WheelRearLeft = new JPH::WheelSettingsWV;
-	WheelRearLeft->mPosition = JPH::Vec3(-HalfVehicleWidth_Meters, -0.9f * HalfVehicleHeight_Meters, -HalfVehicleLength_Meters + 2.0f * WheelRadius_Meters);
+	WheelRearLeft->mPosition = JPH::Vec3(HalfVehicleWidth_Meters, -0.9f * HalfVehicleHeight_Meters, -HalfVehicleLength_Meters + 2.0f * WheelRadius_Meters);
 	WheelRearLeft->mSuspensionDirection = flip_x * rear_suspension_dir;
 	WheelRearLeft->mSteeringAxis = flip_x * rear_steering_axis;
 	WheelRearLeft->mWheelUp = flip_x * rear_wheel_up;
@@ -139,7 +150,16 @@ void BaseJoltVehicle::Initialize(USceneComponent* InRootComponent, IVehicleInput
 	WheelRearLeft->mSuspensionSpring.mDamping = sRearSuspensionDamping;
 	WheelRearLeft->mMaxSteerAngle = 0.0f;
 
-	vehicle.mWheels = { WheelFrontRight, WheelFrontLeft, WheelRearRight, WheelRearLeft };
+	vehicle.mWheels = {};
+	vehicle.mWheels.push_back(WheelFrontRight);
+	vehicle.mWheels.push_back(WheelFrontLeft);
+	vehicle.mWheels.push_back(WheelRearRight);
+	vehicle.mWheels.push_back(WheelRearLeft);
+	
+	checkf(vehicle.mWheels[WHEEL_INDEX_FRONT_RIGHT].GetPtr() == WheelFrontRight, TEXT("Wheel Index Mismatch FRONT_RIGHT"));
+	checkf(vehicle.mWheels[WHEEL_INDEX_FRONT_LEFT].GetPtr() == WheelFrontLeft, TEXT("Wheel Index Mismatch FRONT_LEFT"));
+	checkf(vehicle.mWheels[WHEEL_INDEX_REAR_RIGHT].GetPtr() == WheelRearRight, TEXT("Wheel Index Mismatch REAR_RIGHT"));
+	checkf(vehicle.mWheels[WHEEL_INDEX_REAR_LEFT].GetPtr() == WheelRearLeft, TEXT("Wheel Index Mismatch REAR_LEFT"));
 
 	for (JPH::WheelSettings* w : vehicle.mWheels)
 	{
@@ -152,25 +172,25 @@ void BaseJoltVehicle::Initialize(USceneComponent* InRootComponent, IVehicleInput
 
 	// Differential
 	controller->mDifferentials.resize(sFourWheelDrive ? 2 : 1);
-	controller->mDifferentials[0].mLeftWheel = 1;
-	controller->mDifferentials[0].mRightWheel = 0;
+	controller->mDifferentials[DIFFERENTIAL_INDEX_FRONT].mLeftWheel = WHEEL_INDEX_FRONT_LEFT;
+	controller->mDifferentials[DIFFERENTIAL_INDEX_FRONT].mRightWheel = WHEEL_INDEX_FRONT_RIGHT;
 	if (sFourWheelDrive)
 	{
-		controller->mDifferentials[1].mLeftWheel = 3;
-		controller->mDifferentials[1].mRightWheel = 2;
+		controller->mDifferentials[DIFFERENTIAL_INDEX_REAR].mLeftWheel = WHEEL_INDEX_REAR_LEFT;
+		controller->mDifferentials[DIFFERENTIAL_INDEX_REAR].mRightWheel = WHEEL_INDEX_REAR_RIGHT;
 
 		// Split engine torque
-		controller->mDifferentials[0].mEngineTorqueRatio = controller->mDifferentials[1].mEngineTorqueRatio = 0.5f;
+		controller->mDifferentials[DIFFERENTIAL_INDEX_FRONT].mEngineTorqueRatio = controller->mDifferentials[DIFFERENTIAL_INDEX_REAR].mEngineTorqueRatio = 0.5f;
 	}
 
 	// Anti rollbars
 	if (sAntiRollbar)
 	{
 		vehicle.mAntiRollBars.resize(2);
-		vehicle.mAntiRollBars[0].mLeftWheel = 1;
-		vehicle.mAntiRollBars[0].mRightWheel = 0;
-		vehicle.mAntiRollBars[1].mLeftWheel = 3;
-		vehicle.mAntiRollBars[1].mRightWheel = 2;
+		vehicle.mAntiRollBars[ANTI_ROLL_BAR_INDEX_FRONT].mLeftWheel = WHEEL_INDEX_FRONT_LEFT;
+		vehicle.mAntiRollBars[ANTI_ROLL_BAR_INDEX_FRONT].mRightWheel = WHEEL_INDEX_FRONT_RIGHT;
+		vehicle.mAntiRollBars[ANTI_ROLL_BAR_INDEX_REAR].mLeftWheel = WHEEL_INDEX_REAR_LEFT;
+		vehicle.mAntiRollBars[ANTI_ROLL_BAR_INDEX_REAR].mRightWheel = WHEEL_INDEX_REAR_RIGHT;
 	}
 
 	mVehicleConstraint = new JPH::VehicleConstraint(*mCarBody, vehicle);
@@ -253,12 +273,47 @@ void BaseJoltVehicle::OnPrePhysics(float FixedTickDeltaTime)
 	// Set the collision tester
 	mVehicleConstraint->SetVehicleCollisionTester(mTesters[sCollisionMode]);
 
+	auto Lambda_WheelIndexToName = [](int Index) {
+		switch (Index)
+		{
+			case WHEEL_INDEX_FRONT_RIGHT:
+				return TEXT("Front Right");
+			case WHEEL_INDEX_FRONT_LEFT:
+				return TEXT("Front Left");
+			case WHEEL_INDEX_REAR_RIGHT:
+				return TEXT("Rear Right");
+			case WHEEL_INDEX_REAR_LEFT:
+				return TEXT("Rear Left");
+			default:
+				return TEXT("Unknown");
+		}
+	};
+
+	auto Lambda_WheelIndexToColor = [](int Index) {
+		switch (Index)
+		{
+			case WHEEL_INDEX_FRONT_RIGHT:
+				return FColor::Blue;
+			case WHEEL_INDEX_FRONT_LEFT:
+				return FColor::Cyan;
+			case WHEEL_INDEX_REAR_RIGHT:
+				return FColor::Red;
+			case WHEEL_INDEX_REAR_LEFT:
+				return FColor::Orange;
+			default:
+				return FColor::Green;
+		}
+	};
+
+	auto World = mRootComponent->GetWorld();
 	for (uint32 WheelIndex = 0; WheelIndex < 4; ++WheelIndex)
 	{
 		const JPH::WheelSettings* Settings = mVehicleConstraint->GetWheels()[WheelIndex]->GetSettings();
-		const JPH::RMat44         WheelTransform = mVehicleConstraint->GetWheelWorldTransform(WheelIndex,
-			JPH::Vec3::sAxisY(), JPH::Vec3::sAxisX());
-		const FVector UnrealPosition = JoltHelpers::ToUEPos(WheelTransform.GetTranslation());
+		const JPH::RMat44         Jolt_WheelTransform = mVehicleConstraint->GetWheelWorldTransform(WheelIndex, JPH::Vec3::sAxisY(), JPH::Vec3::sAxisX());
+		const FVector             UE_Position = JoltHelpers::ToUEPos(Jolt_WheelTransform.GetTranslation());
+		const FVector             WheelAxis = JoltHelpers::ToUESize(Jolt_WheelTransform.GetColumn3(1)).GetSafeNormal();
+		auto                      UE_Width = JoltHelpers::ToUESize(Settings->mWidth);
+		auto                      UE_Radius = JoltHelpers::ToUESize(Settings->mRadius);
 
 		// TODO: Adjust wheels Unreal representation
 		GEngine->AddOnScreenDebugMessage(
@@ -266,14 +321,28 @@ void BaseJoltVehicle::OnPrePhysics(float FixedTickDeltaTime)
 			0.0f,
 			FColor::Green,
 			FString::Printf(
-				TEXT("Wheel %u | Location: X=%.1f Y=%.1f Z=%.1f | Radius: %.2f | Width: %.2f"),
+				TEXT("Wheel %u %12s | Location: X=%.1f Y=%.1f Z=%.1f | Radius: %.2f | Width: %.2f"),
 				WheelIndex,
-				UnrealPosition.X,
-				UnrealPosition.Y,
-				UnrealPosition.Z,
-				Settings->mRadius,
-				Settings->mWidth
+				Lambda_WheelIndexToName(WheelIndex),
+				UE_Position.X,
+				UE_Position.Y,
+				UE_Position.Z,
+				UE_Radius,
+				UE_Width
 				)
+			);
+
+		DrawDebugCylinder(
+			World,
+			UE_Position - WheelAxis * UE_Width * 0.5f,
+			UE_Position + WheelAxis * UE_Width * 0.5f,
+			UE_Radius,
+			16,
+			Lambda_WheelIndexToColor(WheelIndex),
+			false,
+			0.0f,
+			0,
+			3.0f
 			);
 	}
 }
