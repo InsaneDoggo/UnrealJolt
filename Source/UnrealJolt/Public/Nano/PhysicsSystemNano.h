@@ -1,7 +1,6 @@
 #pragma once
 
 #include "JoltFilters.h"
-#include "UnrealJolt/JoltMain.h"
 
 /**
  * Minimal impl of JPH::PhysicsSystem
@@ -21,6 +20,9 @@ public:
 	bool Initialize();
 	void Shutdown();
 
+	// Advances the simulation by DeltaTime seconds. Returns false if uninitialized.
+	bool AdvanceSimulation(float DeltaTime);
+
 	JPH::PhysicsSystem* GetPhysicsSystem() const { return System.Get(); }
 	JPH::BodyInterface* GetBodyInterface() const { return System ? &System->GetBodyInterface() : nullptr; }
 
@@ -29,5 +31,7 @@ private:
 	TUniquePtr<BPLayerInterfaceImpl> BroadPhaseLayerInterface;
 	TUniquePtr<ObjectVsBroadPhaseLayerFilterImpl> ObjectVsBroadphaseLayerFilter;
 	TUniquePtr<ObjectLayerPairFilterImpl> ObjectVsObjectLayerFilter;
+	TUniquePtr<JPH::TempAllocatorImpl> TempAllocator;
+	TUniquePtr<JPH::JobSystemSingleThreaded> JobSystem;
 	TUniquePtr<JPH::PhysicsSystem> System;
 };
