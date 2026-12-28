@@ -78,6 +78,15 @@ struct FJoltLandscapeBodyData
 	JPH::BodyCreationSettings BodySettings;
 };
 
+// Reusable description of a static body, independent of its owning PhysicsSystem.
+struct FJoltStaticBodyData
+{
+	JPH::RefConst<JPH::Shape> Shape;
+	JPH::BodyCreationSettings BodySettings;
+	float Friction = 0.0f;
+	float Restitution = 0.0f;
+};
+
 typedef const std::function<void(const FVector&, const FVector&, const bool&, const uint32&, const UPhysicalMaterial*)> NarrowPhaseQueryCallback;
 
 DECLARE_MULTICAST_DELEGATE(FOnJoltReady);
@@ -123,6 +132,8 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Jolt Physics", meta = (AdvancedDisplay = "Layer"))
 	int64 AddStaticBody(const AActor* body, const float& friction, const float& restitution, FName Layer = NAME_None);
+
+	const TArray<FJoltStaticBodyData>& GetStaticBodyCache() const { return StaticBodyCache; }
 
 	/*
 	 * Layer lookup. Returns INDEX_NONE if the name isn't a configured object layer.
@@ -525,6 +536,8 @@ private:
 	TArray<const JPH::CapsuleShape*> CapsuleShapes;
 
 	TArray<FJoltLandscapeBodyData> LandscapeBodyCache;
+
+	TArray<FJoltStaticBodyData> StaticBodyCache;
 
 	TArray<JPH::Body*> SavedBodies;
 

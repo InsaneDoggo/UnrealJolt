@@ -152,6 +152,7 @@ void UJoltSubsystem::Deinitialize()
 		convexShape.Shape = nullptr;
 	}
 
+	StaticBodyCache.Empty();
 	LandscapeBodyCache.Empty();
 
 	delete ContactListener;
@@ -1213,7 +1214,12 @@ const JPH::BodyID* UJoltSubsystem::AddStaticBodyCollision(const JPH::Shape* shap
 
 	StaticBodyIDX++;
 	JPH::BodyID* bodyID = new JPH::BodyID(StaticBodyIDX);
-	return AddBodyToSimulation(bodyID, shapeSettings, friction, restitution);
+	const JPH::BodyID* addedBodyID = AddBodyToSimulation(bodyID, shapeSettings, friction, restitution);
+	if (addedBodyID != nullptr)
+	{
+		StaticBodyCache.Add({ shape, shapeSettings, friction, restitution });
+	}
+	return addedBodyID;
 }
 
 const JPH::BodyID* UJoltSubsystem::AddStaticBodyCollision(const JPH::BodyID& bodyID, const JPH::Shape* shape, const FTransform& initialWorldTransform, float friction, float restitution, FName layerName)
@@ -1225,7 +1231,12 @@ const JPH::BodyID* UJoltSubsystem::AddStaticBodyCollision(const JPH::BodyID& bod
 		JPH::EMotionType::Static,
 		ResolveStaticLayer(layerName));
 
-	return AddBodyToSimulation(&bodyID, shapeSettings, friction, restitution);
+	const JPH::BodyID* addedBodyID = AddBodyToSimulation(&bodyID, shapeSettings, friction, restitution);
+	if (addedBodyID != nullptr)
+	{
+		StaticBodyCache.Add({ shape, shapeSettings, friction, restitution });
+	}
+	return addedBodyID;
 }
 
 const JPH::BodyID* UJoltSubsystem::AddKinematicBodyCollision(const JPH::BodyID& bodyID, const JPH::Shape* shape, const FTransform& initialWorldTransform, float friction, float restitution, float mass, FName layerName)
@@ -2023,8 +2034,11 @@ void UJoltSubsystem::CreateStaticSplineBody(const JPH::Shape* shape, const FTran
 	JPH::Body* createdBody = BodyInterface->CreateBodyWithoutID(shapeSettings);
 	check(createdBody != nullptr);
 	// TODO read this from the physics material
-	createdBody->SetRestitution(0.1f);
-	createdBody->SetFriction(0.1f);
+	auto Friction = 0.1f;
+	auto Restitution = 0.1f;
+	createdBody->SetFriction(Friction);
+	createdBody->SetRestitution(Restitution);
+	StaticBodyCache.Add({ shape, shapeSettings, Friction, Restitution });
 	SavedBodies.Add(createdBody);
 }
 
