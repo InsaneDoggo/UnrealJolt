@@ -152,10 +152,7 @@ void UJoltSubsystem::Deinitialize()
 		convexShape.Shape = nullptr;
 	}
 
-	for (const JPH::HeightFieldShapeSettings*& hf : HeightFieldShapes)
-	{
-		hf = nullptr;
-	}
+	LandscapeBodyCache.Empty();
 
 	delete ContactListener;
 
@@ -1553,7 +1550,7 @@ bool UJoltSubsystem::CookBodies() const
 	 * Kind of a hack to prevent server builds from overwriting cooked jolt data
 	 * TODO: Maybe do a robust BUILD dropdown menu in the build section later?
 	 */
-	if (FindSingleLandscape(GetWorld()) != nullptr && HeightFieldShapes.Num() == 0)
+	if (FindSingleLandscape(GetWorld()) != nullptr && LandscapeBodyCache.Num() == 0)
 	{
 		UE_LOG(JoltSubSystemLogs, Error, TEXT("CookBodies: landscape has no heightfield — refusing to save."));
 		return false;
@@ -1734,8 +1731,14 @@ void UJoltSubsystem::GetAllLandscapeHeights(const ALandscape* landscapeActor)
 			ComponentSize,
 			bHasMaterials ? materialIndices.GetData() : nullptr,
 			bHasMaterials ? materialList : JPH::PhysicsMaterialList());
-		HeightFieldShapeSettings->AddRef();
-		HeightFieldShapes.Add(HeightFieldShapeSettings);
+		JPH::ShapeSettings::ShapeResult ShapeResult = HeightFieldShapeSettings->Create();
+		if (ShapeResult.HasError())
+		{
+			UE_LOG(JoltSubSystemLogs, Error, TEXT("Failed to create landscape heightfield shape: %s"), *FString(ShapeResult.GetError().c_str()));
+			delete[] heights;
+			continue;
+		}
+		JPH::RefConst<JPH::Shape> HeightFieldShape = ShapeResult.Get();
 
 		FTransform UE_FinalTransform = landscapeComponent->GetRelativeTransform() * landscapeActor->GetActorTransform();
 
@@ -1746,14 +1749,20 @@ void UJoltSubsystem::GetAllLandscapeHeights(const ALandscape* landscapeActor)
 			heights = nullptr;
 			continue;
 		}
-		JPH::Body& floor = *BodyInterface->CreateBodyWithoutID(JPH::BodyCreationSettings(
-			HeightFieldShapeSettings,
+		JPH::BodyCreationSettings BodySettings(
+			HeightFieldShape,
 			JoltHelpers::ToJoltPos(UE_FinalTransform.GetLocation()),
 			JoltHelpers::ToJoltRot(UE_FinalTransform.GetRotation()),
 			JPH::EMotionType::Static,
-			LandscapeLayer));
+			LandscapeLayer);
+		LandscapeBodyCache.Add({ HeightFieldShape, BodySettings });
 
-		SavedBodies.Add(&floor);
+		JPH::Body* floor = BodyInterface->CreateBodyWithoutID(BodySettings);
+
+		if (floor)
+		{
+			SavedBodies.Add(floor);
+		}
 		delete[] heights;
 		heights = nullptr;
 	}

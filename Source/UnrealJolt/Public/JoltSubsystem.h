@@ -72,6 +72,12 @@ struct FJoltBodyActor
 	FFrameHistory		   FrameHistory;
 };
 
+struct FJoltLandscapeBodyData
+{
+	JPH::RefConst<JPH::Shape> Shape;
+	JPH::BodyCreationSettings BodySettings;
+};
+
 typedef const std::function<void(const FVector&, const FVector&, const bool&, const uint32&, const UPhysicalMaterial*)> NarrowPhaseQueryCallback;
 
 DECLARE_MULTICAST_DELEGATE(FOnJoltReady);
@@ -518,7 +524,7 @@ private:
 
 	TArray<const JPH::CapsuleShape*> CapsuleShapes;
 
-	TArray<const JPH::HeightFieldShapeSettings*> HeightFieldShapes;
+	TArray<FJoltLandscapeBodyData> LandscapeBodyCache;
 
 	TArray<JPH::Body*> SavedBodies;
 
