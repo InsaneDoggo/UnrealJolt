@@ -1070,7 +1070,7 @@ const JPH::ConvexHullShape* UJoltSubsystem::GetConvexHullCollisionShape(const UB
 const JPH::BoxShape* UJoltSubsystem::GetBoxCollisionShape(const FVector& dimensions, const JoltPhysicsMaterial* material)
 {
 	// Simple brute force lookup for now, probably doesn't need anything more clever
-	JPH::Vec3 HalfSize = JoltHelpers::ToJoltVec3(dimensions * 0.5);
+	JPH::Vec3 HalfSize = JoltHelpers::ToJoltHalfExtent(dimensions);
 	for (const JPH::BoxShape*& S : BoxShapes)
 	{
 		JPH::Vec3 Sz = S->GetHalfExtent();

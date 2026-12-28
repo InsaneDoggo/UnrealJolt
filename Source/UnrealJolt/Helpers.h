@@ -104,6 +104,16 @@ public:
 		return JPH::RVec3(-(V.Y - WorldOrigin.Y), (V.Z - WorldOrigin.Z), (V.X - WorldOrigin.X)) * WORLD_TO_JOLT_SCALE_D;
 	}
 
+	// Some axes may change sign so we need a separate function for Extent calculation
+	inline static JPH::Vec3 ToJoltHalfExtent(const FVector& Dimensions)
+	{
+		return JPH::Vec3(
+			FMath::Abs(static_cast<float>(Dimensions.X)),
+			FMath::Abs(static_cast<float>(Dimensions.Z)),
+			FMath::Abs(static_cast<float>(Dimensions.Y))
+		) * WORLD_TO_JOLT_SCALE * 0.5f;
+	}
+	
 	/*
 	 * Quaternion conversion.
 	 *
