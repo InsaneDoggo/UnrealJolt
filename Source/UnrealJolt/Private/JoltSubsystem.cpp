@@ -853,7 +853,7 @@ void UJoltSubsystem::ExtractPhysicsGeometry(const FTransform& xformSoFar, const 
 	for (const FKSphereElem& ueSphere : bodySetup->AggGeom.SphereElems)
 	{
 		// Only support uniform scale so use X
-		const JPH::SphereShape* joltSphere = GetSphereCollisionShape(ueSphere.Radius * scale.X, physicsMaterial);
+		const JPH::SphereShape* joltSphere = GetSphereCollisionShape(ueSphere.Radius * FMath::Abs(scale.X), physicsMaterial);
 		joltShape = joltSphere;
 		if (compoundShapeSettings)
 		{
@@ -873,7 +873,7 @@ void UJoltSubsystem::ExtractPhysicsGeometry(const FTransform& xformSoFar, const 
 	for (const FKSphylElem& Capsule : bodySetup->AggGeom.SphylElems)
 	{
 		// X scales radius, Z scales height
-		const JPH::CapsuleShape* capsule = GetCapsuleCollisionShape(Capsule.Radius * scale.X, Capsule.Length * scale.Z, physicsMaterial);
+		const JPH::CapsuleShape* capsule = GetCapsuleCollisionShape(Capsule.Radius * FMath::Abs(scale.X), Capsule.Length * FMath::Abs(scale.Z), physicsMaterial);
 		joltShape = capsule;
 		if (compoundShapeSettings)
 		{
@@ -944,7 +944,7 @@ const JPH::Shape* UJoltSubsystem::ProcessShapeElement(const UShapeComponent* sha
 	}
 	else if (const UBoxComponent* boxComponent = Cast<const UBoxComponent>(shapeComponent))
 	{
-		FVector BoxElem = boxComponent->GetScaledBoxExtent();
+		FVector BoxElem = boxComponent->GetScaledBoxExtent() * 2.0;
 		return GetBoxCollisionShape(FVector(BoxElem.X, BoxElem.Y, BoxElem.Z));
 	}
 	else if (const UCapsuleComponent* capsuleComponent = Cast<const UCapsuleComponent>(shapeComponent))
@@ -1377,7 +1377,7 @@ void UJoltSubsystem::RayCastShapeNarrowPhase(const UShapeComponent* shape, const
 
 	hitCallback(
 		JoltHelpers::ToUESize(collector.mHit.mContactPointOn2),
-		JoltHelpers::ToUESize(-collector.mHit.mPenetrationAxis),
+		JoltHelpers::ToUEDirectionVector(-collector.mHit.mPenetrationAxis),
 		val,
 		collector.mHit.mBodyID2.GetIndexAndSequenceNumber(),
 		nullptr); // TODO: add support to return material
@@ -1440,7 +1440,7 @@ void UJoltSubsystem::RayCastNarrowPhase(const FVector& start, const FVector& end
 
 	hitCallback(
 		JoltHelpers::ToUEPos(collector.mContactPosition),
-		JoltHelpers::ToUESize(collector.mContactNormal),
+		JoltHelpers::ToUEDirectionVector(collector.mContactNormal),
 		collector.mHasHit,
 		collector.mBodyID.GetIndexAndSequenceNumber(),
 		UEMat);
@@ -2040,12 +2040,12 @@ void UJoltSubsystem::DrawDebugLines() const
 
 void UJoltSubsystem::JoltSetLinearAndAngularVelocity(const int64& bodyID, const FVector& velocity, const FVector& angularVelocity) const
 {
-	GetBodyInterface()->SetLinearAndAngularVelocity(JPH::BodyID(bodyID), JoltHelpers::ToJoltVec3(velocity), JoltHelpers::ToJoltVec3(angularVelocity));
+	GetBodyInterface()->SetLinearAndAngularVelocity(JPH::BodyID(bodyID), JoltHelpers::ToJoltVec3(velocity), JoltHelpers::ToJoltAngularVelocity(angularVelocity));
 }
 
 void UJoltSubsystem::JoltSetLinearAndAngularVelocity(const JPH::BodyID& bodyID, const FVector& velocity, const FVector& angularVelocity) const
 {
-	GetBodyInterface()->SetLinearAndAngularVelocity(bodyID, JoltHelpers::ToJoltVec3(velocity), JoltHelpers::ToJoltVec3(angularVelocity));
+	GetBodyInterface()->SetLinearAndAngularVelocity(bodyID, JoltHelpers::ToJoltVec3(velocity), JoltHelpers::ToJoltAngularVelocity(angularVelocity));
 }
 
 void UJoltSubsystem::JoltGetPhysicsState(const int64& bodyID, FTransform& transform, FTransform& transformCOM, FVector& velocity, FVector& angularVelocity) const
@@ -2053,7 +2053,7 @@ void UJoltSubsystem::JoltGetPhysicsState(const int64& bodyID, FTransform& transf
 	transform = JoltHelpers::ToUETransform(GetBodyInterface()->GetWorldTransform(JPH::BodyID(bodyID)));
 	transformCOM = JoltHelpers::ToUETransform(GetBodyInterface()->GetCenterOfMassTransform(JPH::BodyID(bodyID)));
 	velocity = JoltHelpers::ToUESize(GetBodyInterface()->GetLinearVelocity(JPH::BodyID(bodyID)));
-	angularVelocity = JoltHelpers::ToUESize(GetBodyInterface()->GetAngularVelocity(JPH::BodyID(bodyID)));
+	angularVelocity = JoltHelpers::ToUEAngularVelocity(GetBodyInterface()->GetAngularVelocity(JPH::BodyID(bodyID)));
 }
 
 void UJoltSubsystem::JoltGetPhysicsState(const JPH::BodyID& bodyID, FTransform& transform, FTransform& transformCOM, FVector& velocity, FVector& angularVelocity) const
@@ -2061,7 +2061,7 @@ void UJoltSubsystem::JoltGetPhysicsState(const JPH::BodyID& bodyID, FTransform& 
 	transform = JoltHelpers::ToUETransform(GetBodyInterface()->GetWorldTransform(bodyID));
 	transformCOM = JoltHelpers::ToUETransform(GetBodyInterface()->GetCenterOfMassTransform(bodyID));
 	velocity = JoltHelpers::ToUESize(GetBodyInterface()->GetLinearVelocity(bodyID));
-	angularVelocity = JoltHelpers::ToUESize(GetBodyInterface()->GetAngularVelocity(bodyID));
+	angularVelocity = JoltHelpers::ToUEAngularVelocity(GetBodyInterface()->GetAngularVelocity(bodyID));
 }
 
 void UJoltSubsystem::JoltGetPhysicsTransform(const int64& bodyID, FTransform& transform) const
@@ -2312,12 +2312,12 @@ void UJoltSubsystem::JoltAddCentralImpulse(const int64& bodyID, const FVector& i
 
 void UJoltSubsystem::JoltAddTorque(const JPH::BodyID& bodyID, const FVector& torque) const
 {
-	GetBodyInterface()->AddTorque(bodyID, JoltHelpers::ToJoltVec3(torque));
+	GetBodyInterface()->AddTorque(bodyID, JoltHelpers::ToJoltTorque(torque));
 }
 
 void UJoltSubsystem::JoltAddTorque(const int64& bodyID, const FVector& torque) const
 {
-	GetBodyInterface()->AddTorque(JPH::BodyID(bodyID), JoltHelpers::ToJoltVec3(torque));
+	GetBodyInterface()->AddTorque(JPH::BodyID(bodyID), JoltHelpers::ToJoltTorque(torque));
 }
 
 void UJoltSubsystem::JoltAddForce(const JPH::BodyID& bodyID, const FVector& torque) const

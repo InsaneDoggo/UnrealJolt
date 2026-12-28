@@ -89,6 +89,49 @@ namespace JoltCoordinateTests
 			*Back.ToString());
 	}
 
+	inline void TestAngularVelocityConversions()
+	{
+		const FVector Axes[] = { FVector::ForwardVector, FVector::RightVector, FVector::UpVector };
+		const JPH::Vec3 ExpectedJolt[] =
+		{
+			JPH::Vec3(0, 0, -FMath::DegreesToRadians(1.f)),
+			JPH::Vec3(FMath::DegreesToRadians(1.f), 0, 0),
+			JPH::Vec3(0, -FMath::DegreesToRadians(1.f), 0)
+		};
+
+		for (int32 i = 0; i < UE_ARRAY_COUNT(Axes); ++i)
+		{
+			const JPH::Vec3 Jolt = JoltHelpers::ToJoltAngularVelocity(Axes[i]);
+			JOLT_TEST_ASSERT(Jolt.IsClose(ExpectedJolt[i]), TEXT("Angular velocity axis conversion failed: axis %d"), i);
+			JOLT_TEST_ASSERT(NearlyEqual(JoltHelpers::ToUEAngularVelocity(Jolt), Axes[i]), TEXT("Angular velocity round-trip failed: axis %d"), i);
+		}
+	}
+
+	inline void TestTorqueConversions()
+	{
+		const FVector Axes[] = { FVector::ForwardVector, FVector::RightVector, FVector::UpVector };
+		const JPH::Vec3 ExpectedJolt[] =
+		{
+			JPH::Vec3(0, 0, -0.0001f),
+			JPH::Vec3(0.0001f, 0, 0),
+			JPH::Vec3(0, -0.0001f, 0)
+		};
+
+		for (int32 i = 0; i < UE_ARRAY_COUNT(Axes); ++i)
+		{
+			const JPH::Vec3 Actual = JoltHelpers::ToJoltTorque(Axes[i]);
+			JOLT_TEST_ASSERT(Actual.IsClose(ExpectedJolt[i]), TEXT("Torque axis/scale conversion failed: axis %d"), i);
+		}
+	}
+
+	inline void TestDirectionConversionDoesNotScale()
+	{
+		const JPH::Vec3 Direction(0.25f, -0.5f, 0.75f);
+		const FVector Expected(0.75, -0.25, -0.5);
+		const FVector Actual = JoltHelpers::ToUEDirectionVector(Direction);
+		JOLT_TEST_ASSERT(NearlyEqual(Actual, Expected), TEXT("Direction conversion changed magnitude or axis mapping"));
+	}
+
 	inline void TestPositionRoundTrip()
 	{
 		const FVector WorldOrigin(10000, -20000, 5000);
@@ -204,6 +247,9 @@ namespace JoltCoordinateTests
 
 		TestBasisVectors();
 		TestVectorRoundTrip();
+		TestAngularVelocityConversions();
+		TestTorqueConversions();
+		TestDirectionConversionDoesNotScale();
 		TestPositionRoundTrip();
 		TestQuaternionRoundTrip();
 		TestQuaternionVectorEquivalence();

@@ -80,6 +80,25 @@ public:
 		return Result;
 	}
 
+	// Axial vectors reverse sign under the UE/Jolt handedness reflection.
+	inline static JPH::Vec3 ToJoltAngularVelocity(const FVector& V)
+	{
+		const float Scale = FMath::DegreesToRadians(1.0f);
+		return JPH::Vec3(static_cast<float>(V.Y), -static_cast<float>(V.Z), -static_cast<float>(V.X)) * Scale;
+	}
+
+	inline static FVector ToUEAngularVelocity(const JPH::Vec3& V)
+	{
+		const float Scale = FMath::RadiansToDegrees(1.0f);
+		return FVector(-V.GetZ(), V.GetX(), -V.GetY()) * Scale;
+	}
+
+	// Torque is axial and UE torque values are conventionally expressed in cm-based units.
+	inline static JPH::Vec3 ToJoltTorque(const FVector& V)
+	{
+		return JPH::Vec3(static_cast<float>(V.Y), -static_cast<float>(V.Z), -static_cast<float>(V.X)) * (WORLD_TO_JOLT_SCALE * WORLD_TO_JOLT_SCALE);
+	}
+
 	// Jolt -> UE vectors
 	inline static FVector ToUESize(const JPH::Vec3& V, const bool& adjustScale = true)
 	{
@@ -91,6 +110,12 @@ public:
 		}
 
 		return Result;
+	}
+
+	// Normalized vectors do not need scale conversion
+	inline static FVector ToUEDirectionVector(const JPH::Vec3& V)
+	{
+		return ToUESize(V, false);
 	}
 
 	// Positions, double precision
