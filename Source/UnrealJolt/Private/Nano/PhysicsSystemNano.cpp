@@ -10,68 +10,119 @@ PRAGMA_PUSH_PLATFORM_DEFAULT_PACKING
 PRAGMA_POP_PLATFORM_DEFAULT_PACKING
 // Jolt headers END
 
-PhysicsSystemNano::PhysicsSystemNano()
-{
-}
+PhysicsSystemNano::PhysicsSystemNano() {}
 
 PhysicsSystemNano::~PhysicsSystemNano()
 {
-	Shutdown();
+	PhysicsSystemNano::Shutdown();
 }
 
 bool PhysicsSystemNano::Initialize()
 {
-	if (System)
+	if (mPhysicsSystem)
 	{
 		return true;
 	}
 
+	// TODO: make separate DataAsset for Nano Jolt Settings?
+	//  combine both so DataAsset can override Base properties?
 	const UJoltSettings* Settings = GetDefault<UJoltSettings>();
 	if (Settings == nullptr)
 	{
 		return false;
 	}
 
-	LayerTable = FJoltLayerTable::BuildFromSettings(*Settings);
-	BroadPhaseLayerInterface = MakeUnique<BPLayerInterfaceImpl>(LayerTable);
-	ObjectVsBroadphaseLayerFilter = MakeUnique<ObjectVsBroadPhaseLayerFilterImpl>(LayerTable);
-	ObjectVsObjectLayerFilter = MakeUnique<ObjectLayerPairFilterImpl>(LayerTable);
+	mFixedDeltaTime = Settings->FixedDeltaTime;
+	mCollisionSteps = Settings->InCollisionSteps;
+	
+	mLayerTable = FJoltLayerTable::BuildFromSettings(*Settings);
+	mBroadPhaseLayerInterface = MakeUnique<BPLayerInterfaceImpl>(mLayerTable);
+	mObjectVsBroadphaseLayerFilter = MakeUnique<ObjectVsBroadPhaseLayerFilterImpl>(mLayerTable);
+	mObjectVsObjectLayerFilter = MakeUnique<ObjectLayerPairFilterImpl>(mLayerTable);
 
-	System = MakeUnique<JPH::PhysicsSystem>();
-	System->SetGravity(JoltHelpers::ToJoltVec3(Settings->DefaultGravity));
-	System->Init(
+	mPhysicsSystem = MakeUnique<JPH::PhysicsSystem>();
+	mPhysicsSystem->SetGravity(JoltHelpers::ToJoltVec3(Settings->DefaultGravity));
+	mPhysicsSystem->Init(
 		Settings->MaxBodies,
 		Settings->NumBodyMutexes,
 		Settings->MaxBodyPairs,
 		Settings->MaxContactConstraints,
-		*BroadPhaseLayerInterface,
-		*ObjectVsBroadphaseLayerFilter,
-		*ObjectVsObjectLayerFilter);
+		*mBroadPhaseLayerInterface,
+		*mObjectVsBroadphaseLayerFilter,
+		*mObjectVsObjectLayerFilter);
 
-	TempAllocator = MakeUnique<JPH::TempAllocatorImpl>(Settings->PreAllocatedMemory * 1024 * 1024);
-	JobSystem = MakeUnique<JPH::JobSystemSingleThreaded>(Settings->MaxPhysicsJobs);
+	mTempAllocator = MakeUnique<JPH::TempAllocatorImpl>(Settings->PreAllocatedMemory * 1024 * 1024);
+	mJobSystem = MakeUnique<JPH::JobSystemSingleThreaded>(Settings->MaxPhysicsJobs);
+
+	mBodyInterfaceNoLock = &mPhysicsSystem->GetBodyInterfaceNoLock();
+
 	return true;
 }
 
 void PhysicsSystemNano::Shutdown()
 {
 	// PhysicsSystem holds references to these filters, so destroy it first.
-	System.Reset();
-	JobSystem.Reset();
-	TempAllocator.Reset();
-	ObjectVsObjectLayerFilter.Reset();
-	ObjectVsBroadphaseLayerFilter.Reset();
-	BroadPhaseLayerInterface.Reset();
-	LayerTable = FJoltLayerTable();
+	mPhysicsSystem.Reset();
+	mJobSystem.Reset();
+	mTempAllocator.Reset();
+	mObjectVsObjectLayerFilter.Reset();
+	mObjectVsBroadphaseLayerFilter.Reset();
+	mBroadPhaseLayerInterface.Reset();
+	mLayerTable = FJoltLayerTable();
 }
 
-bool PhysicsSystemNano::AdvanceSimulation(float DeltaTime)
+void PhysicsSystemNano::AdvanceSimulation()
 {
-	if (!System || DeltaTime <= 0.0f)
+	if (!mPhysicsSystem)
 	{
-		return false;
+		return;
 	}
 
-	System->Update(DeltaTime, 1, TempAllocator.Get(), JobSystem.Get());
-	return true;
+	PreSimulationStep();
+	mPhysicsSystem->Update(mFixedDeltaTime, mCollisionSteps, mTempAllocator.Get(), mJobSystem.Get());
+	PostSimulationStep();
+}
+
+void PhysicsSystemNano::AddEntitiesToSimulation(TArray<FJoltLandscapeBodyData> LandscapeBodyCache, TArray<FJoltStaticBodyData> StaticBodyCache)
+{
+	checkf(mPhysicsSystem, TEXT("PhysicsSystem is NULL"));
+	checkf(mBodyInterfaceNoLock, TEXT("BodyInterfaceNoLock is NULL"));
+
+	for (const FJoltLandscapeBodyData& BodyData : LandscapeBodyCache)
+	{
+		JPH::Body* Body = mBodyInterfaceNoLock->CreateBody(BodyData.BodySettings);
+		if (Body == nullptr)
+		{
+			UE_LOG(LogTemp, Error, TEXT("[PhysicsSystemNano::AddEntities | LandscapeBodyCache] failed to create %s body"),
+				*JoltHelpers::EMotionTypeToString(BodyData.BodySettings.mMotionType));
+			continue;
+		}
+
+		mBodyInterfaceNoLock->AddBody(Body->GetID(), JPH::EActivation::DontActivate);
+	}
+
+	for (const FJoltStaticBodyData& BodyData : StaticBodyCache)
+	{
+		JPH::Body* Body = mBodyInterfaceNoLock->CreateBody(BodyData.BodySettings);
+		if (Body == nullptr)
+		{
+			UE_LOG(LogTemp, Error, TEXT("[PhysicsSystemNano::AddEntities | StaticBodyCache] failed to create %s body"),
+				*JoltHelpers::EMotionTypeToString(BodyData.BodySettings.mMotionType));
+			continue;
+		}
+
+		Body->SetFriction(BodyData.Friction);
+		Body->SetRestitution(BodyData.Restitution);
+		mBodyInterfaceNoLock->AddBody(Body->GetID(), JPH::EActivation::Activate);
+	}
+}
+
+void PhysicsSystemNano::PreSimulationStep()
+{
+	mPreSimulationStepCallbacks.Execute(mFixedDeltaTime);	
+}
+
+void PhysicsSystemNano::PostSimulationStep()
+{
+	mPostSimulationStepCallbacks.Execute(mFixedDeltaTime);
 }

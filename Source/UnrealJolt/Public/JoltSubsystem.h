@@ -15,7 +15,9 @@
 #include "JoltPhysicsCallbackInterface.h"
 #include "Delegates/DelegateCombinations.h"
 #include "Engine/Engine.h"
+#include "Nano/IPhysicsSystemNano.h"
 #include "UObject/ObjectMacros.h"
+#include "Core/BodyDataTypes.h"
 
 #ifdef JPH_DEBUG_RENDERER
 	#include "JoltDebugRenderer.h"
@@ -23,7 +25,7 @@
 
 #include "JoltSubsystem.generated.h"
 
-/* Just used to make them friend classess of UJoltSubSystem class because it needs some private methods
+/* Just used to make them friend classes of UJoltSubSystem class because it needs some private methods
  * that should not be exposed to avoid accidental usage in project code  */
 class UJoltSkeletalMeshComponent;
 class JoltAxisConstraint;
@@ -70,21 +72,6 @@ struct FJoltBodyActor
 	const JPH::BodyID*	   JoltBodyID;
 	TWeakObjectPtr<AActor> Actor;
 	FFrameHistory		   FrameHistory;
-};
-
-struct FJoltLandscapeBodyData
-{
-	JPH::RefConst<JPH::Shape> Shape;
-	JPH::BodyCreationSettings BodySettings;
-};
-
-// Reusable description of a static body, independent of its owning PhysicsSystem.
-struct FJoltStaticBodyData
-{
-	JPH::RefConst<JPH::Shape> Shape;
-	JPH::BodyCreationSettings BodySettings;
-	float Friction = 0.0f;
-	float Restitution = 0.0f;
 };
 
 typedef const std::function<void(const FVector&, const FVector&, const bool&, const uint32&, const UPhysicalMaterial*)> NarrowPhaseQueryCallback;
@@ -508,6 +495,9 @@ private:
 	UEJoltCallBackContactListener* ContactListener = nullptr;
 
 	JPH::PhysicsSystem* MainPhysicsSystem = nullptr;
+public:
+	TUniquePtr<IPhysicsSystemNano> Vehicle01_PhysicsSystem = nullptr;
+private:
 
 	JPH::BodyInterface* BodyInterface = nullptr;
 

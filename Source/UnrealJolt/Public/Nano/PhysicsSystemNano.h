@@ -1,5 +1,6 @@
 #pragma once
 
+#include "IPhysicsSystemNano.h"
 #include "JoltFilters.h"
 
 /**
@@ -7,31 +8,35 @@
  * - Isolated for Single(few) Dynamic Body
  * - Resources reuse is maximized (we do our best)
  */
-class PhysicsSystemNano
+class PhysicsSystemNano: public IPhysicsSystemNano
 {
 public:
 	PhysicsSystemNano();
-	~PhysicsSystemNano();
+	virtual ~PhysicsSystemNano() override;
 
-	PhysicsSystemNano(const PhysicsSystemNano&) = delete;
-	PhysicsSystemNano& operator=(const PhysicsSystemNano&) = delete;
+	virtual bool Initialize() override;
+	virtual void Shutdown() override;
 
-	// Uses the plugin's configured collision layers and capacity settings.
-	bool Initialize();
-	void Shutdown();
+	virtual void AdvanceSimulation() override;
+	virtual void AddEntitiesToSimulation(TArray<FJoltLandscapeBodyData> LandscapeBodyCache, TArray<FJoltStaticBodyData> StaticBodyCache) override;
 
-	// Advances the simulation by DeltaTime seconds. Returns false if uninitialized.
-	bool AdvanceSimulation(float DeltaTime);
-
-	JPH::PhysicsSystem* GetPhysicsSystem() const { return System.Get(); }
-	JPH::BodyInterface* GetBodyInterface() const { return System ? &System->GetBodyInterface() : nullptr; }
-
+	virtual JPH::PhysicsSystem* GetPhysicsSystem() override { return mPhysicsSystem.Get(); }
+	virtual JPH::BodyInterface* GetBodyInterfaceNoLock() override { return mBodyInterfaceNoLock; }
+	
+protected:
+	void PreSimulationStep();
+	void PostSimulationStep();
+	
 private:
-	FJoltLayerTable LayerTable;
-	TUniquePtr<BPLayerInterfaceImpl> BroadPhaseLayerInterface;
-	TUniquePtr<ObjectVsBroadPhaseLayerFilterImpl> ObjectVsBroadphaseLayerFilter;
-	TUniquePtr<ObjectLayerPairFilterImpl> ObjectVsObjectLayerFilter;
-	TUniquePtr<JPH::TempAllocatorImpl> TempAllocator;
-	TUniquePtr<JPH::JobSystemSingleThreaded> JobSystem;
-	TUniquePtr<JPH::PhysicsSystem> System;
+	float mFixedDeltaTime = 0.f;
+	int mCollisionSteps = 1;
+	
+	FJoltLayerTable mLayerTable;
+	TUniquePtr<BPLayerInterfaceImpl> mBroadPhaseLayerInterface;
+	TUniquePtr<ObjectVsBroadPhaseLayerFilterImpl> mObjectVsBroadphaseLayerFilter;
+	TUniquePtr<ObjectLayerPairFilterImpl> mObjectVsObjectLayerFilter;
+	TUniquePtr<JPH::TempAllocatorImpl> mTempAllocator;
+	TUniquePtr<JPH::JobSystemSingleThreaded> mJobSystem;
+	TUniquePtr<JPH::PhysicsSystem> mPhysicsSystem;
+	JPH::BodyInterface* mBodyInterfaceNoLock = nullptr;
 };

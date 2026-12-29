@@ -47,9 +47,9 @@ void BaseJoltVehicle::Initialize(USceneComponent* InRootComponent, IVehicleInput
 	mJoltSubSystem = mRootComponent->GetWorld()->GetSubsystem<UJoltSubsystem>();
 	checkf(mJoltSubSystem, TEXT("UJoltSubsystem is NULL"));
 
-	mPhysicsSystem = mJoltSubSystem->GetPhysicsSystem();
-	// TODO: use No Lock BodyInterface
-	mBodyInterface = mJoltSubSystem->GetBodyInterface();
+	mPhysicsSystemNano = mJoltSubSystem->Vehicle01_PhysicsSystem.Get();
+	mPhysicsSystem = mPhysicsSystemNano->GetPhysicsSystem();
+	mBodyInterface = mPhysicsSystemNano->GetBodyInterfaceNoLock();
 
 	JPH::ObjectLayer LayerMoving = mJoltSubSystem->ResolveObjectLayer(JoltSettings->DefaultDynamicLayer);
 
@@ -155,7 +155,7 @@ void BaseJoltVehicle::Initialize(USceneComponent* InRootComponent, IVehicleInput
 	vehicle.mWheels.push_back(WheelFrontLeft);
 	vehicle.mWheels.push_back(WheelRearRight);
 	vehicle.mWheels.push_back(WheelRearLeft);
-	
+
 	checkf(vehicle.mWheels[WHEEL_INDEX_FRONT_RIGHT].GetPtr() == WheelFrontRight, TEXT("Wheel Index Mismatch FRONT_RIGHT"));
 	checkf(vehicle.mWheels[WHEEL_INDEX_FRONT_LEFT].GetPtr() == WheelFrontLeft, TEXT("Wheel Index Mismatch FRONT_LEFT"));
 	checkf(vehicle.mWheels[WHEEL_INDEX_REAR_RIGHT].GetPtr() == WheelRearRight, TEXT("Wheel Index Mismatch REAR_RIGHT"));
@@ -207,11 +207,11 @@ void BaseJoltVehicle::Initialize(USceneComponent* InRootComponent, IVehicleInput
 	mPhysicsSystem->AddConstraint(mVehicleConstraint);
 	mPhysicsSystem->AddStepListener(mVehicleConstraint);
 
-	mPrePhysicsCallback.BindRaw(this, &BaseJoltVehicle::OnPrePhysics);
-	auto InsertIndex = mJoltSubSystem->AddPrePhysicsCallback(mPrePhysicsCallback);
+	mPreSimulationStepCallback.BindRaw(this, &BaseJoltVehicle::OnPreSimulationStep);
+	mPhysicsSystemNano->AddPreSimulationStepCallback(mPreSimulationStepCallback);
 
-	mPostInterpolationCallback.BindRaw(this, &BaseJoltVehicle::OnPostInterpolation);
-	mJoltSubSystem->AddPostInterpolationCallback(mPostInterpolationCallback);
+	mPostSimulationStepCallback.BindRaw(this, &BaseJoltVehicle::OnPostSimulationStep);
+	mPhysicsSystemNano->AddPostSimulationStepCallback(mPostSimulationStepCallback);
 }
 
 void BaseJoltVehicle::Deinitialize()
@@ -223,8 +223,8 @@ void BaseJoltVehicle::Deinitialize()
 		mVehicleConstraint = nullptr;
 	}
 
-	mPostInterpolationCallback.Unbind();
-	mPrePhysicsCallback.Unbind();
+	mPostSimulationStepCallback.Unbind();
+	mPreSimulationStepCallback.Unbind();
 
 	mVehicleConstraint = nullptr;
 	mTesters[2] = nullptr;
@@ -232,19 +232,19 @@ void BaseJoltVehicle::Deinitialize()
 	mTesters[0] = nullptr;
 }
 
-void BaseJoltVehicle::OnPostInterpolation(float DeltaTime)
+void BaseJoltVehicle::OnPostSimulationStep(float FixedTickDeltaTime)
 {
 	check(IsInGameThread());
 
-	// from Jolt	
-	JPH::RMat44 JoltTransform = mJoltSubSystem->GetBodyInterface()->GetWorldTransform(mCarBody->GetID());
+	// from Jolt
+	JPH::RMat44 JoltTransform = mBodyInterface->GetWorldTransform(mCarBody->GetID());
 
 	// to Unreal
 	FTransform UETransform = JoltHelpers::ToUETransform(JoltTransform);
 	mRootComponent->SetWorldTransform(UETransform, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
-void BaseJoltVehicle::OnPrePhysics(float FixedTickDeltaTime)
+void BaseJoltVehicle::OnPreSimulationStep(float FixedTickDeltaTime)
 {
 	// read cached inputs from Pawn (interface)
 	FVehicleInput Inputs = mVehicleInputProvider->GetCachedInputs();

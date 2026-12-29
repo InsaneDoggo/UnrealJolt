@@ -34,6 +34,7 @@
 #include "Chaos/Particles.h"
 #include "Chaos/ImplicitFwd.h"
 #include "Kismet/GameplayStatics.h"
+#include "Nano/PhysicsSystemNano.h"
 #include "Templates/Casts.h"
 #include "Tests/JoltCoordinateTests.h"
 #include "UObject/Package.h"
@@ -86,7 +87,6 @@ bool UJoltSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 
 void UJoltSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
-
 	Super::Initialize(Collection);
 	JPH::Trace = JoltHelpers::UETrace;
 #ifdef JPH_ENABLE_ASSERTS
@@ -99,6 +99,9 @@ void UJoltSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	StaticBodyIDX = JoltSettings->StaticBodyIDStart;
 	DynamicBodyIDX = JoltSettings->DynamicBodyIDStart;
 	InitPhysicsSystem(JoltSettings->MaxBodies, JoltSettings->NumBodyMutexes, JoltSettings->MaxBodyPairs, JoltSettings->MaxContactConstraints);
+	
+	Vehicle01_PhysicsSystem = MakeUnique<PhysicsSystemNano>();
+	Vehicle01_PhysicsSystem->Initialize();
 	
 	// JoltCoordinateTests::RunAll();
 }
@@ -307,6 +310,9 @@ void UJoltSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 #endif
 		LoadLandscapeFromDataAsset();
 	}
+	
+	// TODO: PostInitialWorldScanForBodies Delegate
+	Vehicle01_PhysicsSystem->AddEntitiesToSimulation(LandscapeBodyCache, StaticBodyCache);
 
 	// We were adding bodies one by one above, so need to call this.
 	// TODO: need to look into adding bodies as a batch, as recommended by jolt
@@ -419,6 +425,7 @@ void UJoltSubsystem::Tick(float deltaSeconds)
 		while (Accumulator >= ConfiguredDeltaSeconds)
 		{
 			StepPhysics();
+			Vehicle01_PhysicsSystem->AdvanceSimulation();
 			Accumulator -= ConfiguredDeltaSeconds;
 		}
 	}
@@ -1277,7 +1284,6 @@ const JPH::BodyID* UJoltSubsystem::AddKinematicBodyCollision(const JPH::Shape* s
 
 const JPH::BodyID* UJoltSubsystem::AddBodyToSimulation(const JPH::BodyID* bodyID, const JPH::BodyCreationSettings& shapeSettings, float friction, float restitution)
 {
-
 	check(BodyInterface != nullptr);
 	check(bodyID != nullptr);
 
@@ -1489,6 +1495,10 @@ void UJoltSubsystem::LoadLandscapeFromDataAsset()
 		return;
 	}
 
+	// The data asset is the authoritative landscape source when present. In editor builds,
+	// GetAllLandscapeHeights may have already populated this cache from live landscape data.
+	LandscapeBodyCache.Empty();
+
 	for (const FJoltShapeData& shape : *JoltDataAsset->GetAllBodyData())
 	{
 		ShapeDataReader*		shapeDataReader = new ShapeDataReader(shape.BinaryData);
@@ -1527,7 +1537,11 @@ void UJoltSubsystem::LoadLandscapeFromDataAsset()
 			bodyID = DynamicBodyIDX;
 		}
 
-		AddBodyToSimulation(new JPH::BodyID(bodyID), bodyCreationSettings, shape.Friction, shape.Restitution);
+		if (AddBodyToSimulation(new JPH::BodyID(bodyID), bodyCreationSettings, shape.Friction, shape.Restitution)
+			&& shape.MotionType == JPH::EMotionType::Static)
+		{
+			LandscapeBodyCache.Add({ loadedShape, bodyCreationSettings });
+		}
 		delete shapeDataReader;
 	};
 }

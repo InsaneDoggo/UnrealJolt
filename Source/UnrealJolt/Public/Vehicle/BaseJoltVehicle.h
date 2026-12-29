@@ -1,4 +1,5 @@
 #pragma once
+#include "Nano/IPhysicsSystemNano.h"
 // Jolt headers START
 // PACKING needed to fix memory alignment issues
 PRAGMA_PUSH_PLATFORM_DEFAULT_PACKING
@@ -62,15 +63,16 @@ public:
 	JPH::Ref<JPH::VehicleConstraint> mVehicleConstraint;
 	JPH::Ref<JPH::VehicleCollisionTester> mTesters[3];
 	
+	IPhysicsSystemNano* mPhysicsSystemNano = nullptr;
 	JPH::PhysicsSystem* mPhysicsSystem = nullptr;
 	JPH::BodyInterface* mBodyInterface = nullptr;
 	// JPH::DebugRenderer *	mDebugRenderer = nullptr;
 
-	void OnPostInterpolation(float DeltaTime);
-	void OnPrePhysics(float FixedTickDeltaTime);
+	void OnPostSimulationStep(float FixedTickDeltaTime);
+	void OnPreSimulationStep(float FixedTickDeltaTime);
 
-	TDelegate<void(float)> mPrePhysicsCallback;
-	TDelegate<void(float)> mPostInterpolationCallback;
+	TDelegate<void(float)> mPreSimulationStepCallback;
+	TDelegate<void(float)> mPostSimulationStepCallback;
 
 	UJoltSubsystem* mJoltSubSystem = nullptr;
 	USceneComponent* mRootComponent = nullptr;
